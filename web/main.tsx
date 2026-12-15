@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Activity,
@@ -47,15 +47,24 @@ function Desk({ route }: { route: string }) {
   const [collapsed, setCollapsed] = useState(false);
   const [filter, setFilter] = useState('');
   const [toast, setToast] = useState('');
+  const revision = useRef(0);
   const apply = useCallback((next: Workspace) => {
-    setData((prev) => (prev && prev.revision > next.revision ? prev : next));
+    if (next.revision < revision.current) return;
+    revision.current = next.revision;
+    setData(next);
     setNow(Date.now());
     setFailure('');
   }, []);
   const load = useCallback(
     async (signal?: AbortSignal) => {
       try {
-        apply(await request('/workspace', 'GET', undefined, signal));
+        const path = revision.current ? '/workspace?since=' + revision.current : '/workspace';
+        const snapshot = await request<Workspace | null>(path, 'GET', undefined, signal);
+        if (snapshot) apply(snapshot);
+        else {
+          setNow(Date.now());
+          setFailure('');
+        }
       } catch (error) {
         if (!signal?.aborted) setFailure(messageOf(error));
       }

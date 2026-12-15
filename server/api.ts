@@ -55,10 +55,14 @@ export function createApp(store: WorkspaceStore, dev = false) {
   });
   api.get('/workspace', async (req, res) => {
     const current = await store.read(session(req));
+    // A poll must never silently replace an expired workspace with demo data.
+    const since = req.query.since;
     if (current) {
-      res.json(current);
+      res.json(since === String(current.revision) ? null : current);
       return;
     }
+    if (since !== undefined)
+      throw new Problem(401, 'Session expired. Reload to open a new workspace.');
     const { secret, data } = await store.create();
     res.setHeader(
       'Set-Cookie',

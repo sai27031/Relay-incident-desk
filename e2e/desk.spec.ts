@@ -69,3 +69,22 @@ test('a shared status board shows health only and honors revocation', async ({ p
   await expect(visitor.getByRole('alert')).toContainText('unavailable');
   await visitor.close();
 });
+
+test('two tabs can reconcile a conflict without losing a draft', async ({ page, context }) => {
+  await dashboard(page);
+  const other = await context.newPage();
+  await dashboard(other);
+  for (const tab of [page, other]) {
+    await tab.getByRole('button', { name: /Payment processing failures/ }).click();
+  }
+  const draft = 'Observed the same spike on both gateways.';
+  await other.getByLabel('Update note').fill(draft);
+  await page.getByLabel('Update note').fill('Checking the latest gateway deployment.');
+  await page.getByRole('button', { name: 'Post update' }).click();
+  await expect(page.getByRole('article')).toHaveCount(2);
+  await other.getByRole('button', { name: 'Post update' }).click();
+  await other.getByRole('button', { name: 'Use latest details' }).click();
+  await expect(other.getByLabel('Update note')).toHaveValue(draft);
+  await other.getByRole('button', { name: 'Post update' }).click();
+  await expect(other.getByRole('article')).toHaveCount(3);
+});

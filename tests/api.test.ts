@@ -59,6 +59,8 @@ test('session isolation and MongoDB index configuration', async () => {
   const a = await call('/workspace');
   const b = await call('/workspace', 'GET', undefined, '');
   assert.ok(!a.data._id);
+  assert.equal((await call('/workspace?since=' + a.data.revision)).data, null);
+  assert.equal((await call('/workspace?since=0')).data.revision, a.data.revision);
   assert.notEqual(b.headers.get('set-cookie')?.split(';')[0], cookie);
   assert.equal(await db.collection('workspaces').countDocuments(), 2);
   const indexes = await db.collection('workspaces').indexes();
@@ -91,7 +93,7 @@ test('service uniqueness is case insensitive and trims whitespace', async () => 
 test('concurrent creates both survive and conflicting edits cannot overwrite one another', async () => {
   const responses = await Promise.all([
     call('/incidents', 'POST', input),
-    call('/incidents', 'POST', { ...input, service: 'Billing' }),
+    call('/incidents', 'POST', { ...input, service: 'Database' }),
   ]);
   assert.deepEqual(
     responses.map((r) => r.status),
@@ -134,4 +136,5 @@ test('expired sessions fail even before TTL cleanup', async () => {
   const { secret } = await store.create();
   await db.collection('workspaces').updateMany({}, { $set: { expiresAt: new Date(0) } });
   assert.equal(await store.read(secret), null);
+  assert.equal((await call('/workspace?since=3')).status, 401);
 });
