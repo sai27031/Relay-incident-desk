@@ -1,0 +1,33 @@
+services:
+  mongo:
+    image: mongo:8.0
+    volumes:
+      - relay_data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+      interval: 3s
+      timeout: 5s
+      retries: 15
+  app:
+    build: .
+    init: true
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/relay
+    ports:
+      - '127.0.0.1:4310:4310'
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4310/api/health').then(r=>process.exit(r.ok?0:1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+volumes:
+  relay_data:

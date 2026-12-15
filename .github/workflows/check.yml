@@ -27,3 +27,15 @@ jobs:
           name: relay-screens
           path: test-results/*.png
           retention-days: 7
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --wait --wait-timeout 120
+      - name: Check the container serves React and can seed MongoDB
+        run: |
+          curl -fsS http://127.0.0.1:4310/ | grep -q 'id="root"'
+          curl -fsS http://127.0.0.1:4310/api/workspace | jq -e '.incidents | length > 0'
+      - if: always()
+        run: docker compose down
