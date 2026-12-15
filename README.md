@@ -1,94 +1,238 @@
-# Relay · Incident desk
+# Relay Incident Desk
 
-A payment outage starts near the end of a shift. Who is handling it? What have they tried? Is checkout working again? Relay keeps the answers in a timestamped timeline and prepares a handoff for the next responder.
+Relay is a MERN application for tracking service incidents across shifts. When checkout fails, the next engineer needs to know who is investigating, what customers are seeing and which fixes have already been tried. Relay keeps those details in one timeline per incident. The dashboard shows which services need attention, and a downloadable handoff gives the next shift the latest note for every open issue.
 
-[Watch the 34-second demo](docs/relay-demo.mp4) · [See the mobile view](docs/phone.png) · [Read a completed timeline](docs/timeline.png)
+[Screenshots](#screenshots) · [34-second demo](docs/relay-demo.mp4) · [Setup and Installation](#setup-and-installation) · [Testing](#testing)
 
-![Relay's overview showing three active incidents, a payment outage and a 14-day chart](docs/overview.png)
+## Features
 
-## What you can do
+### Incident management
 
-- Report an incident with a service, severity, lead and description of the impact.
-- Search by title, ID, service or lead. Filter by service, severity and status.
-- Record progress from **Investigating** through **Identified**, **Monitoring** and **Resolved**. Each update adds a note. Resolved reports stay available for review.
-- Track active, total, resolved and critical reports. The chart counts reports opened each day in UTC.
-- Check six services. An open SEV-1 incident means **Outage**. Other open incidents mean **Degraded**. A service with no open incidents is **Operational**.
-- Export the latest note for each open incident as a text handoff.
+- Report an incident with a title, affected service, severity, lead and impact summary.
+- Search by title, incident ID, service or lead. Combine service, severity and status filters.
+- Post timestamped notes as the investigation moves through Investigating, Identified, Monitoring and Resolved.
+- Review another tab’s changes before resubmitting a draft. Closed reports retain their full timeline.
 
-## Run locally
+### Service monitoring and shift handoff
 
-Use [Node.js 24](https://nodejs.org/) with npm and a running [MongoDB Community 8](https://www.mongodb.com/docs/manual/administration/install-community/) server. The app uses plain JavaScript, React with JSX, HTML and CSS. Express serves the React build and API on one port.
+- Check active, total, resolved and critical incident counts.
+- Compare daily report volume over the last 14 days in UTC.
+- Select a service to see its incident history.
+- Review recent activity across services and export open issues to a text file.
 
-If you already have the source ZIP, open the extracted project folder and skip the first two commands.
+## Tech Stack
 
-```sh
+- **Database** — MongoDB with Mongoose
+- **Backend** — Node.js and Express
+- **Frontend** — HTML, CSS, JavaScript and React with JSX
+- **Build tool** — Vite
+- **HTTP client** — Browser Fetch API
+- **Validation** — HTML form constraints, Express request checks and Mongoose schemas
+- **Testing** — Node.js test runner, a temporary MongoDB database and GitHub Actions
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A["React UI"] -->|"Fetch · JSON"| B["Express API"]
+    B -->|"Mongoose"| C[("MongoDB")]
+```
+
+When a responder posts a note, React sends the status, note and last known version to Express. The server checks the incident and appends a history entry. After MongoDB saves it, React reloads the reports and recalculates the dashboard.
+
+### `backend/`
+
+- [server.js](backend/server.js) — Connects to MongoDB, serves the React build, starts Express and handles errors.
+- [routes.js](backend/routes.js) — Selects the browser workspace and handles requests to list, create and update incidents.
+- [Incident.js](backend/Incident.js) — Defines the incident schema, validates fields and checks the document version during saves.
+- [sample.js](backend/sample.js) — Creates fictional reports for a new session.
+
+### `frontend/src/`
+
+- [main.jsx](frontend/src/main.jsx) — Mounts React in [index.html](frontend/index.html) and loads the stylesheet.
+- [App.jsx](frontend/src/App.jsx) — Handles navigation, requests, search, filters, activity and the handoff export.
+- [Dashboard.jsx](frontend/src/Dashboard.jsx) — Renders the counters, volume chart, service list and incident rows.
+- [IncidentForm.jsx](frontend/src/IncidentForm.jsx) — Displays the report form, status updates, draft warnings and timeline.
+- [style.css](frontend/src/style.css) — Controls the desktop layout, mobile menu, forms and status indicators.
+
+### Service health calculation
+
+In [shared.js](shared.js), `currentStatus()` reads the last timeline entry. Then `serviceHealth()` checks open reports for one service. Any open SEV-1 means **Outage**. Other open reports mean **Degraded**. With no open reports, the service is **Operational**.
+
+For example, if a service has both a SEV-1 and a SEV-3, resolving the SEV-1 changes the service to Degraded. Resolving the SEV-3 brings it back to Operational.
+
+## API Reference
+
+| Method | Path | Who can call it | Description |
+| --- | --- | --- | --- |
+| GET | `/api/incidents` | Any visitor | Starts or resumes a session and returns its incidents with `200`. |
+| POST | `/api/incidents` | Active session | Creates an Investigating report and returns its ID with `201`. |
+| PATCH | `/api/incidents/:id` | Same session, open report | Appends a timeline entry and returns the incident ID with `200`. |
+
+**Create an incident** with a JSON body like the one below.
+
+```json
+{
+  "title": "Missing order receipts",
+  "service": "Web App",
+  "severity": "SEV-1",
+  "lead": "Anu Reddy",
+  "note": "Customers cannot open order receipts."
+}
+```
+
+**Post an update** using the full MongoDB `_id` in the URL and the latest `__v` as `version`.
+
+```json
+{
+  "status": "Identified",
+  "note": "Found a problem in the receipt template.",
+  "version": 0
+}
+```
+
+Titles must contain 5–100 characters and notes 5–600. The API returns a JSON error message for malformed requests (`400`), missing sessions on writes (`401`), missing reports (`404`), stale or closed reports (`409`), oversized requests (`413`) and invalid field values (`422`).
+
+## Setup and Installation
+
+### Prerequisites
+
+- [Node.js 24](https://nodejs.org/) with npm
+- A running [MongoDB Community 8](https://www.mongodb.com/docs/manual/administration/install-community/) server or a MongoDB Atlas connection
+- Git to clone the repository
+
+### Steps
+
+```bash
 git clone https://github.com/sai27031/relay-incident-desk.git
 cd relay-incident-desk
 npm ci
+```
+
+One install covers both the frontend and backend. Local MongoDB works with the defaults. To override them, copy [.env.example](.env.example) to `.env` in the project root.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `MONGODB_URI` | Application database | `mongodb://127.0.0.1:27017/relay_js` |
+| `PORT` | Express port for the UI and API | `4310` |
+| `HOST` | Address the server listens on | `127.0.0.1` |
+| `TEST_MONGODB_URI` | Server for temporary test databases | `mongodb://127.0.0.1:27017` |
+
+For Atlas, allow your IP in Network Access and include the database name in your connection string. Keep credentials in the private `.env` file.
+
+## Running the App
+
+From the project root, run
+
+```bash
 npm start
 ```
 
-Open **[http://127.0.0.1:4310](http://127.0.0.1:4310)**. The first visit creates 39 fictional incidents, including three open ones. No seed command or account is needed. Stop the server with Ctrl+C. Restart it after editing the code to rebuild the UI.
+Vite builds the frontend and Express serves it at [http://127.0.0.1:4310](http://127.0.0.1:4310). Stop with Ctrl+C and restart after editing the source.
 
-The default connection is `mongodb://127.0.0.1:27017/relay_js`. To change the database or port, copy `.env.example` to `.env` and set `MONGODB_URI` or `PORT`. For Atlas, include a database name in the connection string and allow your IP in Network Access. Keep credentials out of Git. The JavaScript edition uses a fresh database and leaves earlier demo data untouched.
+**Demo workspace** — The first visit creates 39 fictional reports, including three open incidents. No registration or seed command is needed. Try opening **Payment processing failures**, choosing **Resolved**, adding a verification note and clicking **Post update**. Payment Service returns to Operational and the handoff lists two remaining incidents.
 
-## Try an incident
+## Screenshots
 
-1. Open **Payment processing failures**. Notice that **Payment Service** shows **Outage**.
-2. Choose **Identified**. Enter “The latest gateway release is timing out. Starting rollback.” Click **Post update**.
-3. Choose **Resolved**. Add “Rolled back the release and verified two successful payments.” Post and close.
-4. Check **Overview**. Payment Service is now operational and two incidents remain active. Open **Handoff** and choose **Export text**. The resolved payment report is absent.
+### Overview dashboard
 
-## How the code fits together
+![Four incident counters, 14 days of report volume, service health and three active incidents](docs/overview.png)
 
-| File | Responsibility |
-| --- | --- |
-| [frontend/index.html](frontend/index.html) and [main.jsx](frontend/src/main.jsx) | Give React a root element and render the app. |
-| [App.jsx](frontend/src/App.jsx) | Store the current page and reports, call the API with Fetch, apply filters and prepare the handoff. |
-| [Dashboard.jsx](frontend/src/Dashboard.jsx) | Render the counters, daily bars, incident rows and service list. |
-| [IncidentForm.jsx](frontend/src/IncidentForm.jsx) | Create reports, post notes, show the timeline and preserve drafts after a conflict. |
-| [style.css](frontend/src/style.css) | Lay out the dashboard and adapt it to phones. |
-| [shared.js](shared.js) | Define allowed choices, read the latest status and calculate health. |
-| [backend/server.js](backend/server.js) | Connect Node.js to MongoDB, start Express, serve the Vite build and handle errors. |
-| [backend/routes.js](backend/routes.js) | Select the browser session and handle the three API requests. |
-| [backend/Incident.js](backend/Incident.js) | Define and validate one Mongoose document per incident, including its history. |
-| [backend/sample.js](backend/sample.js) | Create fictional reports for a new session. |
+### Create a new incident
 
-### A request from start to finish
+![Completed form reporting missing order receipts for the Web App](docs/new.png)
 
-React sends JSON to Express. The route checks the request, then Mongoose validates the document and saves it in MongoDB. After a successful write, React fetches the current list. The last history entry determines status, so each new note updates the dashboard and timeline together.
+### Incident list after creating a report
 
-| Method | Path | Request and response |
-| --- | --- | --- |
-| GET | `/api/incidents` | Starts or resumes a browser session. Returns an array of reports. |
-| POST | `/api/incidents` | Accepts `title`, `service`, `severity`, `lead` and `note`. Returns an ID with HTTP 201. |
-| PATCH | `/api/incidents/:id` | Accepts `status`, `note` and `version` from the report’s `__v`. Returns its ID with HTTP 200. |
+![Missing order receipts appears first in the list of 40 incidents](docs/list.png)
 
-Titles are 5–100 characters and notes are 5–600. The API checks types and allowed values. Errors return a JSON `error` message. A missing report returns 404. A stale edit or a write to a resolved report returns 409.
+### Search and filters
 
-**Two tabs can review the same incident.** If one posts first, the route compares the other tab’s version with the stored version. Mongoose also checks the version during the save in case both requests read the same document at once. The second tab keeps its draft and offers **Use latest details**. If the other tab already resolved the incident, the draft remains available to copy.
+![Searching by lead and filtering by severity and status returns one incident](docs/filters.png)
+
+### No matching incidents
+
+![The incident list shows an empty result when the filters exclude the report](docs/empty.png)
+
+### Update an incident
+
+![Status selector, update note field and original customer impact in the timeline](docs/update.png)
+
+### Conflicting updates in two tabs
+
+![A warning offers Use latest details and preserves the unsent note](docs/conflict.png)
+
+### Service health
+
+![Six services with health indicators including the Web App outage](docs/services.png)
+
+### Shift handoff and text export
+
+![Four open reports with the latest notes and the Export text link](docs/handoff.png)
+
+### Resolved incident timeline
+
+![Read-only timeline from the initial receipt problem to verification on two orders](docs/timeline.png)
+
+### Activity across services
+
+![Recent updates in reverse chronological order, starting with the receipt resolution](docs/activity.png)
+
+### Quick guide
+
+![Instructions for trying a recovery, checking service health and finding a report](docs/guide.png)
+
+### Connection error and retry
+
+![A failed initial request displays an error and a Retry button](docs/retry.png)
+
+### Mobile dashboard and incident list
+
+<img src="docs/phone.png" width="42%" alt="Mobile dashboard with stacked panels"> <img src="docs/mobile-list.png" width="42%" alt="Mobile incident list filtered to Web App">
 
 ## Testing
 
-Run `npm test` with MongoDB running locally. The five tests in [incidents.test.js](tests/incidents.test.js) use Node’s test runner and an isolated database with a random name. They remove that database at the end. To use a separate test server, set `TEST_MONGODB_URI` to a connection that permits temporary databases.
+### Automated tests
 
-The suite covers session isolation, invalid input, stored history, simultaneous updates and health rules. [GitHub Actions](.github/workflows/check.yml) runs the build and tests on pushes and pull requests.
+With MongoDB running, execute the following command from the project root.
 
-Browser checks also covered reporting from a phone, searching and filtering, exporting a handoff, retrying a failed load and resolving conflicts in two tabs. A narrow-screen check caught overlapping chart dates at 320 pixels. Showing fewer date labels fixed the overlap while preserving all 14 daily counts.
+```bash
+npm test
+```
 
-## Code0 development log
+[incidents.test.js](tests/incidents.test.js) creates a temporary database and removes it after five tests.
 
-During development, OpenAI Codex operated [Frigga Code0](https://marketplace.visualstudio.com/items?itemName=frigga.code0) in an isolated VS Code profile. Its local **Files** view helped locate the relevant modules. **Inline Blame** connected the lines under review to the JavaScript rebuild in `0b9217a`. These were local source reviews. Code0 chat and cloud indexing were not used. The checks below ran independently of the extension.
+1. Separate browser sessions cannot update each other’s reports.
+2. Invalid input leaves the database unchanged.
+3. Opening, updating and resolving a report preserves its history.
+4. Two simultaneous updates with the same version produce one success and one conflict.
+5. Service health follows the highest open severity and ignores resolved incidents.
 
-| Review and screenshot | How the extension helped | Independent check and outcome |
-| --- | --- | --- |
-| [Service health](docs/code0/health.png) | Located the severity rule in `shared.js` and traced the order of the checks. | Tested two open incidents on one service. Resolving the critical one changed Outage to Degraded. Resolving the second restored Operational. |
-| [Concurrent writes](docs/code0/api.png) | Located the version comparison in the PATCH route and followed the save into the Mongoose model. | Sent two requests with the same version. One returned 200, one returned 409 and the timeline grew by one entry. |
-| [Draft recovery](docs/code0/draft.png) | Found the version and note state in `IncidentForm.jsx` and compared it with the server check. | Posted from two tabs, reviewed the newer timeline and reused the draft. After another tab resolved the report, the unsent note could still be copied. |
-| [Daily counts](docs/code0/chart.png) | Located the UTC day boundaries in the dashboard’s chart component. | Compared all 14 bars with opening dates returned by the API in a browser set to Indian Standard Time. All counts matched. |
+[GitHub Actions](.github/workflows/check.yml) installs dependencies, builds the UI and runs these tests on pushes and pull requests.
 
-## Scope
+### Browser checks
 
-This is a single-browser demo for fictional data. An HTTP-only session cookie selects the workspace. Tabs in the same browser profile share it. Click **Refresh** to see changes from another tab. Losing the cookie starts a new workspace, and older documents stay in MongoDB. There is no account login, shared team access or automatic monitoring. Production use would require authentication, access controls, retention limits and pagination.
+The browser walkthrough covered ten screen widths, search and filtering, creating a report, recovering a draft, exporting a handoff, resolving a report, reopening its history and retrying a failed load. At 320 pixels, adjacent chart dates originally overlapped. Reducing the number of visible date labels kept all 14 daily counts readable.
 
-The interface uses [Inter](frontend/public/Inter-LICENSE.txt) under the SIL Open Font License.
+To reproduce the conflict, open the same report in two tabs. Post an update in the first tab, then submit a different note in the second. Check that the draft remains visible. Select **Use latest details**, review the status and post again.
+
+## AI Development Experience with Code0
+
+OpenAI Codex assisted with implementation and testing and operated [Frigga Code0](https://marketplace.visualstudio.com/items?itemName=frigga.code0) in VS Code. The local **Files** view helped locate the relevant modules. **Inline Blame** linked the reviewed lines to the JavaScript rebuild. The four reviews used local extension features only. The [Code0 development log](CODE0_LOG.md) includes the screenshots and independent checks.
+
+- **Service health** — Checked that resolving one critical report leaves the service degraded while another issue remains open.
+- **Concurrent updates** — Confirmed that two submissions added only one entry for the same version.
+- **Draft recovery** — Verified that an unsent note survives a conflict and can be copied if the incident closes.
+- **Chart dates** — Compared each daily bar with the opening dates returned by the API.
+
+## Known Limitations
+
+- A browser session cookie selects the workspace. There are no user accounts or shared team permissions.
+- Use **Refresh** to fetch changes made in another tab.
+- Health reflects reported incidents. Relay does not probe live services.
+- Losing the session cookie starts a fresh workspace. Old documents remain in MongoDB.
+- The service list is fixed and the browser loads the complete incident history. Larger deployments would need pagination and retention rules.
+
+## Author
+
+**Talanki Sai Sujan** — [@sai27031](https://github.com/sai27031)
