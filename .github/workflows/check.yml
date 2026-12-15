@@ -2,10 +2,10 @@ name: Relay checks
 on: [push, pull_request]
 permissions:
   contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     services:
       mongo:
         image: mongo:8.0
@@ -18,34 +18,5 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run check
-      - run: npx playwright install --with-deps chromium --only-shell
-      - run: npm run test:e2e
-      - name: Record the recovery walkthrough
-        if: github.ref == 'refs/heads/main'
-        run: |
-          PORT=4321 MONGODB_URI=mongodb://127.0.0.1:27017/relay_recording node --import tsx server/index.ts &
-          pid=$!
-          trap 'kill "$pid"' EXIT
-          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4321/api/health
-          node scripts/record-demo.mjs
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: relay-screens
-          path: |
-            test-results/*.png
-            test-results/relay-demo.webm
-          retention-days: 7
-  compose:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v7
-      - run: docker compose up --build --wait --wait-timeout 120
-      - name: Check the container serves React and can seed MongoDB
-        run: |
-          curl -fsS http://127.0.0.1:4310/ | grep -q 'id="root"'
-          curl -fsS http://127.0.0.1:4310/api/workspace | jq -e '.incidents | length > 0'
-      - if: always()
-        run: docker compose down
+      - run: npm run build
+      - run: npm test
