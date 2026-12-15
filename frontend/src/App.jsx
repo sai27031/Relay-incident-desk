@@ -35,7 +35,7 @@ function Incidents({ rows, open, search, service, setService }) {
         <option value="">All statuses</option>
         {statuses.map(s => <option key={s}>{s}</option>)}
       </select>
-      <small>{matches.length} results</small>
+      <small>{matches.length} {matches.length === 1 ? 'result' : 'results'}</small>
     </div>
     <IncidentList rows={matches} open={open} />
   </section>;
@@ -145,13 +145,13 @@ export default function App() {
         {!ready && !error && <p>Opening workspace…</p>}
         {ready && page === 'Overview' && <Dashboard rows={rows} open={setPanel} browse={browse} go={go} />}
         {ready && page === 'Incidents' && <Incidents rows={rows} open={setPanel} {...{search, service, setService}} />}
-        {page === 'Services' && <section className="catalog"><ServiceList rows={rows} filter={browse} /></section>}
-        {page === 'Activity' && <section>{recent.map(({row, event}, n) =>
+        {ready && page === 'Services' && <section className="catalog"><ServiceList rows={rows} filter={browse} /></section>}
+        {ready && page === 'Activity' && <section>{recent.map(({row, event}, n) =>
           <button key={n} className="activity" onClick={() => setPanel(row._id)}>
             <span className={'state ' + event.status}>{event.status}</span><b>{row.title}</b>
             <time>{stamp(event.at)}</time><span>{event.note}</span>
           </button>)}</section>}
-        {page === 'Handoff' && <section className="handoff">
+        {ready && page === 'Handoff' && <section className="handoff">
           <div className="between"><h2>Shift handoff</h2>
             <a className="link" download="relay-handoff.txt" href={'data:text/plain;charset=utf-8,' + encodeURIComponent(handoff || 'No open incidents.')}>Export text</a>
           </div>
