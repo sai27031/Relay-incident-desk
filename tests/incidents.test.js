@@ -5,8 +5,7 @@ import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import { currentStatus, serviceHealth } from '../shared.js';
 
-process.env.NODE_ENV = 'test';
-const { app } = await import('../backend/server.js');
+import { app } from '../backend/app.js';
 const report = { title: 'Missing receipts', lead: 'Anu', service: 'Web App',
   severity: 'SEV-2', note: 'Receipts are missing from the orders page.' };
 let server, url, cookie;

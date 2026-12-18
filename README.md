@@ -42,7 +42,8 @@ When a responder posts a note, React sends the status, note and last known versi
 
 ### `backend/`
 
-- [server.js](backend/server.js) — Connects to MongoDB, serves the React build, starts Express and handles errors.
+- [server.js](backend/server.js) — Connects to MongoDB and starts the local server.
+- [app.js](backend/app.js) — Shares Express routes and error handling between local and Vercel deployments.
 - [routes.js](backend/routes.js) — Selects the browser workspace and handles requests to list, create and update incidents.
 - [Incident.js](backend/Incident.js) — Defines the incident schema, validates fields and checks the document version during saves.
 - [sample.js](backend/sample.js) — Creates fictional reports for a new session.
@@ -131,6 +132,12 @@ npm start
 Vite builds the frontend and Express serves it at [http://127.0.0.1:4310](http://127.0.0.1:4310). Stop with Ctrl+C and restart after editing the source.
 
 **Demo workspace** — The first visit creates 39 fictional reports, including three open incidents. No registration or seed command is needed. Try opening **Payment processing failures**, choosing **Resolved**, adding a verification note and clicking **Post update**. Payment Service returns to Operational and the handoff lists two remaining incidents.
+
+### Deploying on Vercel
+
+Keep the repository root as the project root. [vercel.json](vercel.json) runs `npm run build` and publishes `frontend/dist`. The functions in [api/](api/) handle the incident list, creation and updates using the same Express app as local development.
+
+Set `MONGODB_URI` in the Vercel project’s Production environment before deploying. Use a hosted database such as MongoDB Atlas with a dedicated database user, a database name in the URI and network access for the deployment. Keep the URI server-side. Redeploy after changing environment variables. Verify that `/api/incidents` returns JSON and that a new report survives a refresh.
 
 ## Screenshots
 
